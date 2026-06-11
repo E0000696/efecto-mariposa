@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Caos Elegante | Atractor de Lorenz</title>
+  <style>
+    :root {
+      --bg: #040510;
+      --glass: rgba(8, 12, 25, .62);
+      --glass-hard: rgba(8, 12, 25, .86);
+      --border: rgba(255,255,255,.13);
+      --text: #f7f8ff;
+      --muted: #aab2d5;
+      --hot: #ff4d9d;
+      --cool: #36f3ff;
+      --lime: #9dffb8;
+      --gold: #ffe66d;
+      --graph-main: #ffe66d;
+      --graph-glow: #36f3ff;
+      --graph-ghost: #ff4d9d;
+      --radius-xl: 32px;
+      --radius-lg: 24px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      min-height: 100%;
+      background:
+        radial-gradient(circle at 20% 16%, rgba(255,63,143,.18), transparent 34%),
+        radial-gradient(circle at 85% 24%, rgba(50,230,255,.18), transparent 36%),
+        radial-gradient(circle at 50% 112%, rgba(137,255,189,.11), transparent 42%),
+        linear-gradient(180deg, #050611, #02030a 70%);
+      color: var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      overflow: hidden;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      touch-action: none;
+      z-index: 0;
+    }
+
+    .vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      /* Fondo original con viñeta suave: conserva colores sin apagar la gráfica. */
+      background: radial-gradient(circle at center, transparent 48%, rgba(0,0,0,.46) 100%);
+      z-index: 1;
+    }
+
+    .app-shell {
+      position: fixed;
+      inset: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(92px, env(safe-area-inset-bottom) + 92px) max(14px, env(safe-area-inset-left));
+      z-index: 2;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(360px, 33vw);
+      gap: 16px;
+      pointer-events: none;
+    }
+
+    .viewport-card {
+      position: relative;
+      min-height: 0;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      overflow: hidden;
+      /* Deja pasar el fondo original, pero mantiene contraste sobre el canvas. */
+      background: rgba(5,8,18,.16);
+      box-shadow: 0 24px 90px rgba(0,0,0,.42), inset 0 0 0 1px rgba(255,255,255,.04);
+    }
+
+    .viewport-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background:
+        linear-gradient(135deg, rgba(255,255,255,.055), transparent 26%),
+        radial-gradient(circle at 20% 0%, rgba(50,230,255,.07), transparent 38%),
+        radial-gradient(circle at 90% 88%, rgba(255,63,143,.08), transparent 36%);
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    .viewport-card::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.05), inset 0 -70px 90px rgba(0,0,0,.16);
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    .viewport-label {
+      position: absolute;
+      z-index: 5;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .viewport-label span,
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 10px;
+      border-radius: 999px;
+      background: rgba(0,0,0,.34);
+      border: 1px solid rgba(255,255,255,.12);
+      color: rgba(255,255,255,.78);
+      backdrop-filter: blur(14px);
+      font-size: .74rem;
+      font-weight: 800;
+      letter-spacing: .01em;
+      white-space: nowrap;
+    }
+
+    .hero-panel {
+      position: absolute;
+      z-index: 6;
+      left: 20px;
+      bottom: 20px;
+      width: min(440px, calc(100% - 40px));
+      padding: 18px;
+      border: 1px solid var(--border);
+      border-radius: 28px;
+      background: linear-gradient(135deg, rgba(10,15,33,.84), rgba(10,15,33,.46));
+      backdrop-filter: blur(22px);
+      box-shadow: 0 24px 80px rgba(0,0,0,.48);
+      pointer-events: auto;
+    }
+
+    .kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 999px;
+      background: rgba(50,230,255,.1);
+      border: 1px solid rgba(50,230,255,.2);
+      color: var(--cool);
+      font-size: .72rem;
+      text-transform: uppercase;
+      letter-spacing: .12em;
+      font-weight: 800;
+    }
+
+    h1 {
+      margin: 13px 0 8px;
+      font-size: clamp(1.8rem, 4vw, 3.7rem);
+      line-height: .92;
+      letter-spacing: -.07em;
+    }
+
+    .gradient-text {
+      background: linear-gradient(90deg, var(--cool), var(--lime), var(--hot));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .lead {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.45;
+      font-size: .98rem;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .chip {
+      padding: 8px 10px;
+      border-radius: 999px;
+      background: rgba(255,255,255,.07);
+      border: 1px solid rgba(255,255,255,.1);
+      color: var(--muted);
+      font-size: .8rem;
+    }
+    .chip b { color: var(--text); }
+
+    .side-stack {
+      display: grid;
+      grid-template-rows: minmax(280px, 1fr) auto;
+      gap: 16px;
+      min-height: 0;
+    }
+
+    .live-caption {
+      position: absolute;
+      z-index: 5;
+      left: 16px;
+      right: 16px;
+      bottom: 16px;
+      padding: 14px;
+      border-radius: 22px;
+      background: rgba(3,5,12,.54);
+      border: 1px solid rgba(255,255,255,.11);
+      backdrop-filter: blur(16px);
+      pointer-events: none;
+    }
+    .live-caption strong { color: var(--lime); }
+    .live-caption p {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: .86rem;
+      line-height: 1.38;
+    }
+
+    .explain {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      background: rgba(8,12,25,.67);
+      backdrop-filter: blur(20px);
+      box-shadow: 0 24px 80px rgba(0,0,0,.38);
+      overflow: hidden;
+      pointer-events: auto;
+    }
+
+    details { padding: 0; }
+    summary {
+      cursor: pointer;
+      list-style: none;
+      padding: 16px 17px;
+      font-weight: 900;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: '＋'; color: var(--cool); }
+    details[open] summary::after { content: '−'; }
+
+    .explain-body {
+      padding: 0 17px 17px;
+      color: var(--muted);
+      font-size: .91rem;
+      line-height: 1.48;
+    }
+
+    .formula-title {
+      margin: 12px 0 8px;
+      color: var(--text);
+      font-size: .78rem;
+      text-transform: uppercase;
+      letter-spacing: .1em;
+      font-weight: 900;
+    }
+
+    .formula {
+      display: grid;
+      gap: 7px;
+      font-family: "SFMono-Regular", Consolas, monospace;
+      color: var(--lime);
+      font-size: .82rem;
+    }
+    .formula div {
+      padding: 10px 11px;
+      border-radius: 14px;
+      background: rgba(255,255,255,.06);
+      border: 1px solid rgba(255,255,255,.08);
+    }
+
+    .steps {
+      margin: 12px 0 0;
+      padding-left: 18px;
+    }
+    .steps li { margin: 6px 0; }
+
+    .control-dock {
+      position: fixed;
+      z-index: 7;
+      left: 50%;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 9px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: rgba(4,6,15,.74);
+      backdrop-filter: blur(22px);
+      box-shadow: 0 24px 80px rgba(0,0,0,.45);
+    }
+
+    button {
+      border: 1px solid rgba(255,255,255,.15);
+      background: rgba(255,255,255,.08);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 12px 14px;
+      cursor: pointer;
+      font-weight: 800;
+      letter-spacing: -.01em;
+    }
+    button.primary {
+      border-color: rgba(50,230,255,.38);
+      background: linear-gradient(135deg, rgba(50,230,255,.22), rgba(255,63,143,.18));
+    }
+
+    .progress {
+      width: min(220px, 28vw);
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(255,255,255,.1);
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,.1);
+    }
+    .progress span {
+      display: block;
+      height: 100%;
+      width: 0%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, var(--cool), var(--lime), var(--hot));
+      box-shadow: 0 0 20px rgba(50,230,255,.45);
+    }
+
+    .mobile-hint {
+      display: none;
+    }
+
+    @media (max-width: 900px) {
+      html, body {
+        overflow: auto;
+      }
+      body {
+        min-height: 1260px;
+      }
+      #canvas-container {
+        height: 1260px;
+      }
+      .app-shell {
+        position: absolute;
+        inset: max(10px, env(safe-area-inset-top)) 9px auto 9px;
+        height: auto;
+        display: grid;
+        grid-template-columns: 1fr;
+        grid-template-rows: 610px 520px;
+        gap: 12px;
+        padding-bottom: 95px;
+      }
+      .main-card,
+      .side-stack {
+        min-height: 0;
+      }
+      .side-stack {
+        grid-template-rows: 310px auto;
+      }
+      .viewport-card {
+        border-radius: 24px;
+      }
+      .hero-panel {
+        left: 12px;
+        right: 12px;
+        bottom: 12px;
+        width: auto;
+        padding: 14px;
+        border-radius: 22px;
+      }
+      h1 { font-size: 1.85rem; margin: 10px 0 6px; }
+      .lead { font-size: .84rem; max-width: 96%; }
+      .chips { margin-top: 10px; gap: 6px; }
+      .chip { padding: 6px 8px; font-size: .68rem; }
+      .viewport-label { top: 10px; left: 10px; right: 10px; }
+      .viewport-label span,
+      .tag { padding: 6px 8px; font-size: .64rem; }
+      .live-caption {
+        left: 10px;
+        right: 10px;
+        bottom: 10px;
+        padding: 11px;
+        border-radius: 18px;
+      }
+      .live-caption p { font-size: .74rem; }
+      summary { padding: 13px 14px; font-size: .92rem; }
+      .explain-body { padding: 0 14px 14px; font-size: .82rem; }
+      .formula { font-size: .74rem; }
+      .control-dock {
+        bottom: max(10px, env(safe-area-inset-bottom));
+        width: calc(100vw - 18px);
+        justify-content: center;
+        border-radius: 22px;
+      }
+      button { padding: 10px 11px; font-size: .78rem; }
+      .progress { width: 32vw; height: 9px; }
+      .mobile-hint {
+        display: inline-flex;
+      }
+    }
+
+    @media (max-width: 430px) {
+      body { min-height: 1180px; }
+      #canvas-container { height: 1180px; }
+      .app-shell { grid-template-rows: 555px 500px; }
+      .side-stack { grid-template-rows: 285px auto; }
+      .lead { display: none; }
+      .kicker { font-size: .62rem; padding: 6px 8px; }
+      h1 { font-size: 1.45rem; }
+      .chip:nth-child(4) { display: none; }
+    }
+  </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+  <div class="vignette"></div>
+
+  <main class="app-shell">
+    <section class="viewport-card main-card" id="mainViewport" aria-label="Vista principal del atractor de Lorenz">
+      <div class="viewport-label">
+        <span>🦋 Vista inmersiva</span>
+        <span>Arrastra para explorar</span>
+      </div>
+      <section class="hero-panel">
+        <div class="kicker">🧠 caos determinista</div>
+        <h1>La matemática real detrás del Efecto  <span class="gradient-text">Mariposa</span></h1>
+        <p class="lead">No es una animación inventada: cada punto sale de las ecuaciones de Lorenz. El sistema parece impredecible, pero nunca abandona su atractor.</p>
+        <div class="chips">
+          <div class="chip">σ <b>10</b></div>
+          <div class="chip">ρ <b>28</b></div>
+          <div class="chip">β <b>8/3</b></div>
+          <div class="chip">puntos <b id="count">0</b></div>
+        </div>
+      </section>
+    </section>
+
+    <aside class="side-stack">
+      <section class="viewport-card live-card" id="liveViewport" aria-label="Trayectoria en movimiento del atractor de Lorenz">
+        <div class="viewport-label">
+          <span>⚡ Trayectoria viva</span>
+          
+        </div>
+
+      </section>
+
+      <section class="explain">
+        <details open>
+          <summary>📐 Ecuaciones de Lorenz + explicación</summary>
+          <div class="explain-body">
+            Lorenz modeló un sistema atmosférico simplificado con tres variables: <b>x</b>, <b>y</b> y <b>z</b>. Las ecuaciones no dicen “dónde estará” el punto directamente; dicen hacia dónde cambia en cada instante.
+            <div class="formula-title">Sistema continuo</div>
+            <div class="formula">
+              <div>dx/dt = σ(y − x)</div>
+              <div>dy/dt = x(ρ − z) − y</div>
+              <div>dz/dt = xy − βz</div>
+            </div>
+            <div class="formula-title">Cómo lo dibuja la computadora</div>
+            <div class="formula">
+              <div>xₙ₊₁ = xₙ + [σ(y − x)]dt</div>
+              <div>yₙ₊₁ = yₙ + [x(ρ − z) − y]dt</div>
+              <div>zₙ₊₁ = zₙ + [xy − βz]dt</div>
+            </div>
+            <ol class="steps">
+              <li>Se inicia en un punto, por ejemplo <b>(0.1, 0, 0)</b>.</li>
+              <li>En cada frame se calcula el cambio de <b>x</b>, <b>y</b> y <b>z</b>.</li>
+              <li>El punto avanza un paso pequeño <b>dt = 0.005</b>.</li>
+              <li>Al unir miles de pasos aparece la figura de mariposa: orden global, trayectoria impredecible.</li>
+            </ol>
+          </div>
+        </details>
+      </section>
+    </aside>
+  </main>
+
+  <div class="control-dock">
+    <button class="primary" id="pauseBtn" type="button">⏸️ Pausar</button>
+    <div class="progress"><span id="progressBar"></span></div>
+    <button id="resetBtn" type="button">↻ Reset</button>
+  </div>
+
+  <script>
+    const container = document.getElementById('canvas-container');
+    const mainViewport = document.getElementById('mainViewport');
+    const liveViewport = document.getElementById('liveViewport');
+    const countEl = document.getElementById('count');
+    const progressBar = document.getElementById('progressBar');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const resetBtn = document.getElementById('resetBtn');
+
+    const sigma = 10, rho = 28, beta = 8 / 3, dt = 0.005;
+    const maxPoints = 62000;
+    let x = 0.1, y = 0, z = 0;
+    let drawCount = 0;
+    let paused = false;
+    let latestTarget = { x: 0.1, y: 0, z: -25 };
+
+    const scene = new THREE.Scene();
+    // Fog muy leve: si es fuerte, mata el contraste de la mariposa.
+    scene.fog = new THREE.FogExp2(0x040510, 0.0032);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, Math.max(window.innerHeight, document.body.scrollHeight));
+    renderer.setScissorTest(true);
+    container.appendChild(renderer.domElement);
+    renderer.setClearColor(0x000006, 0);
+
+    const mainCamera = new THREE.PerspectiveCamera(50, 1, 0.1, 1000);
+    mainCamera.position.set(5, -74, 46);
+
+    const liveCamera = new THREE.PerspectiveCamera(48, 1, 0.1, 1000);
+    liveCamera.position.set(0, -36, 24);
+
+    const controls = new THREE.OrbitControls(mainCamera, renderer.domElement);
+    controls.target.set(0, 0, 0);
+    controls.enableDamping = true;
+    controls.dampingFactor = .06;
+    controls.rotateSpeed = .42;
+    controls.zoomSpeed = .7;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = .5;
+
+    scene.add(new THREE.AmbientLight(0xffffff, .38));
+    const cyan = new THREE.PointLight(0x00f5ff, 3.6, 210);
+    cyan.position.set(48, -30, 54);
+    scene.add(cyan);
+    const pink = new THREE.PointLight(0xff4d9d, 1.25, 150);
+    pink.position.set(-44, 30, 28);
+    scene.add(pink);
+    const green = new THREE.PointLight(0xfff176, 2.4, 170);
+    green.position.set(4, 38, 48);
+    scene.add(green);
+
+    const root = new THREE.Group();
+    scene.add(root);
+
+    function makeStars() {
+      const geometry = new THREE.BufferGeometry();
+      const stars = new Float32Array(2600 * 3);
+      for (let i = 0; i < stars.length; i += 3) {
+        stars[i] = (Math.random() - .5) * 280;
+        stars[i + 1] = (Math.random() - .5) * 280;
+        stars[i + 2] = (Math.random() - .5) * 190;
+      }
+      geometry.setAttribute('position', new THREE.BufferAttribute(stars, 3));
+      const material = new THREE.PointsMaterial({ color: 0xffffff, size: .16, transparent: true, opacity: .18, depthWrite: false });
+      scene.add(new THREE.Points(geometry, material));
+    }
+
+    const positions = new Float32Array(maxPoints * 3);
+    const lineGeometry = new THREE.BufferGeometry();
+    lineGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    lineGeometry.setDrawRange(0, 0);
+    const lineMaterial = new THREE.LineBasicMaterial({ color: 0xfff176, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false });
+    const liveLine = new THREE.Line(lineGeometry, lineMaterial);
+    root.add(liveLine);
+
+    const trailGlowGeometry = new THREE.BufferGeometry();
+    trailGlowGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    trailGlowGeometry.setDrawRange(0, 0);
+    const trailGlowMaterial = new THREE.PointsMaterial({ color: 0x00f5ff, size: .22, transparent: true, opacity: .95, blending: THREE.AdditiveBlending, depthWrite: false });
+    const glowPoints = new THREE.Points(trailGlowGeometry, trailGlowMaterial);
+    root.add(glowPoints);
+
+    // Halo extra: separa claramente la trayectoria activa del fondo y de la silueta fantasma.
+    const activeHaloGeometry = new THREE.BufferGeometry();
+    activeHaloGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    activeHaloGeometry.setDrawRange(0, 0);
+    const activeHaloMaterial = new THREE.PointsMaterial({
+      color: 0xff7a18,
+      size: .42,
+      transparent: true,
+      opacity: .36,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const activeHalo = new THREE.Points(activeHaloGeometry, activeHaloMaterial);
+    root.add(activeHalo);
+
+    const tip = new THREE.Mesh(
+      new THREE.SphereGeometry(1.15, 32, 32),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff176, emissiveIntensity: 3.8, roughness: .08, metalness: .18 })
+    );
+    root.add(tip);
+
+    function buildGhostAttractor() {
+      let cx = 0.1, cy = 0, cz = 0;
+      const points = [];
+      for (let i = 0; i < 44000; i++) {
+        const dx = sigma * (cy - cx) * dt;
+        const dy = (cx * (rho - cz) - cy) * dt;
+        const dz = ((cx * cy) - (beta * cz)) * dt;
+        cx += dx; cy += dy; cz += dz;
+        points.push(new THREE.Vector3(cx, cy, cz - 25));
+      }
+      const ghostGeometry = new THREE.BufferGeometry().setFromPoints(points);
+      // Silueta global: visible, pero en otro color para distinguirla de la trayectoria activa.
+      const ghostMaterial = new THREE.LineBasicMaterial({
+        color: 0xb45cff,
+        transparent: true,
+        opacity: .58,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      root.add(new THREE.Line(ghostGeometry, ghostMaterial));
+
+      const ghostDotsMaterial = new THREE.PointsMaterial({
+        color: 0x35ffb6,
+        size: .055,
+        transparent: true,
+        opacity: .38,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      root.add(new THREE.Points(ghostGeometry, ghostDotsMaterial));
+    }
+
+    function stepLorenz() {
+      const dx = sigma * (y - x) * dt;
+      const dy = (x * (rho - z) - y) * dt;
+      const dz = ((x * y) - (beta * z)) * dt;
+      x += dx; y += dy; z += dz;
+      return { x, y, z: z - 25 };
+    }
+
+    function reset() {
+      x = 0.1; y = 0; z = 0; drawCount = 0;
+      latestTarget = { x: 0.1, y: 0, z: -25 };
+      positions.fill(0);
+      lineGeometry.setDrawRange(0, 0);
+      trailGlowGeometry.setDrawRange(0, 0);
+      activeHaloGeometry.setDrawRange(0, 0);
+      lineGeometry.attributes.position.needsUpdate = true;
+      trailGlowGeometry.attributes.position.needsUpdate = true;
+      activeHaloGeometry.attributes.position.needsUpdate = true;
+      tip.position.set(latestTarget.x, latestTarget.y, latestTarget.z);
+      countEl.textContent = '0';
+      progressBar.style.width = '0%';
+    }
+
+    pauseBtn.addEventListener('click', () => {
+      paused = !paused;
+      controls.autoRotate = !paused;
+      pauseBtn.textContent = paused ? '▶️ Seguir' : '⏸️ Pausar';
+    });
+    resetBtn.addEventListener('click', reset);
+
+    function getViewportRect(el) {
+      const rect = el.getBoundingClientRect();
+      const canvasHeight = renderer.domElement.height / renderer.getPixelRatio();
+      return {
+        x: rect.left,
+        y: canvasHeight - rect.bottom,
+        w: Math.max(1, rect.width),
+        h: Math.max(1, rect.height)
+      };
+    }
+
+    function renderSceneIn(el, camera) {
+      const r = getViewportRect(el);
+      camera.aspect = r.w / r.h;
+      camera.updateProjectionMatrix();
+      renderer.setViewport(r.x, r.y, r.w, r.h);
+      renderer.setScissor(r.x, r.y, r.w, r.h);
+      renderer.render(scene, camera);
+    }
+
+    function moveLiveCamera(target) {
+      const time = performance.now() * 0.00055;
+      liveCamera.position.x = target.x + Math.sin(time) * 26;
+      liveCamera.position.y = target.y + Math.cos(time * 0.9) * 22;
+      liveCamera.position.z = target.z + 24 + Math.sin(time * 1.7) * 6;
+      liveCamera.lookAt(target.x, target.y, target.z);
+    }
+
+    function resizeRenderer() {
+      const pixelHeight = Math.max(window.innerHeight, document.body.scrollHeight, document.documentElement.scrollHeight);
+      renderer.setSize(window.innerWidth, pixelHeight);
+      container.style.height = pixelHeight + 'px';
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      if (!paused && drawCount < maxPoints) {
+        for (let i = 0; i < 2 && drawCount < maxPoints; i++) {
+          latestTarget = stepLorenz();
+          positions[drawCount * 3] = latestTarget.x;
+          positions[drawCount * 3 + 1] = latestTarget.y;
+          positions[drawCount * 3 + 2] = latestTarget.z;
+          drawCount++;
+        }
+        lineGeometry.setDrawRange(0, drawCount);
+        trailGlowGeometry.setDrawRange(0, drawCount);
+        activeHaloGeometry.setDrawRange(0, drawCount);
+        lineGeometry.attributes.position.needsUpdate = true;
+        trailGlowGeometry.attributes.position.needsUpdate = true;
+        activeHaloGeometry.attributes.position.needsUpdate = true;
+        countEl.textContent = drawCount.toLocaleString('es-MX');
+        progressBar.style.width = Math.min(100, (drawCount / maxPoints) * 100) + '%';
+      }
+
+      tip.position.set(latestTarget.x, latestTarget.y, latestTarget.z);
+      moveLiveCamera(latestTarget);
+
+      const t = performance.now() * .00018;
+      root.rotation.z = Math.sin(t) * .045;
+      root.rotation.x = Math.sin(t * .7) * .025;
+
+      controls.update();
+      resizeRenderer();
+      renderer.clear();
+      renderSceneIn(mainViewport, mainCamera);
+      renderSceneIn(liveViewport, liveCamera);
+    }
+
+    window.addEventListener('resize', resizeRenderer);
+    window.addEventListener('orientationchange', () => setTimeout(resizeRenderer, 250));
+
+    makeStars();
+    buildGhostAttractor();
+    reset();
+    animate();
+  </script>
+</body>
+</html>
